@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Mini SIEM Dashboard</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root{
+    --bg1:#eef2ff;
+    --bg2:#f8fafc;
+    --glass:rgba(255,255,255,.55);
+    --border:rgba(148,163,184,.35);
+    --shadow: 0 20px 60px rgba(15,23,42,.10);
+    --text:#0f172a;
+    --muted:#64748b;
+
+    --primary:#2563eb;
+    --success:#22c55e;
+    --warn:#f59e0b;
+    --danger:#ef4444;
+
+    --cardRadius:18px;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+    color:var(--text);
+    background:
+      radial-gradient(900px 500px at 10% 10%, rgba(37,99,235,.20), transparent 60%),
+      radial-gradient(900px 500px at 90% 20%, rgba(34,197,94,.18), transparent 60%),
+      radial-gradient(900px 500px at 30% 90%, rgba(245,158,11,.16), transparent 60%),
+      linear-gradient(180deg, var(--bg1), var(--bg2));
+    min-height:100vh;
+  }
+
+  .wrap{padding:28px 34px; max-width:1200px; margin:0 auto;}
+
+  .topbar{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;
+    margin-bottom:18px;
+  }
+
+  .title h1{
+    margin:0; font-size:34px; letter-spacing:.2px;
+    background: linear-gradient(90deg, var(--primary), #06b6d4);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .title .sub{margin-top:6px; color:var(--muted); font-size:14.5px}
+
+  .controls{
+    display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+  }
+
+  .pill{
+    display:flex; gap:10px; align-items:center;
+    padding:10px 12px;
+    border:1px solid var(--border);
+    border-radius:999px;
+    background:var(--glass);
+    backdrop-filter: blur(14px);
+    box-shadow: var(--shadow);
+    font-size:13px;
+    color:var(--muted);
+  }
+  .pill b{color:var(--text); font-weight:700}
+
+  .btn{
+    border:1px solid rgba(37,99,235,.25);
+    background: linear-gradient(180deg, rgba(37,99,235,.18), rgba(37,99,235,.10));
+    color: var(--primary);
+    font-weight:700;
+    padding:10px 14px;
+    border-radius:12px;
+    cursor:pointer;
+    transition:.2s ease;
+    backdrop-filter: blur(14px);
+    box-shadow: var(--shadow);
+  }
+  .btn:hover{transform: translateY(-1px); filter:saturate(1.1)}
+  .btn:active{transform: translateY(0px)}
+
+  .grid3{
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:14px;
+    margin: 14px 0 16px;
+  }
+
+  .glass{
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: var(--cardRadius);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(18px);
+  }
+
+  .card{
+    padding:16px 16px 14px;
+    position:relative;
+    overflow:hidden;
+  }
+  .card:before{
+    content:"";
+    position:absolute; inset:-80px -120px auto auto;
+    width:220px; height:220px;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.75), transparent 60%);
+    transform: rotate(10deg);
+    pointer-events:none;
+  }
+  .label{color:var(--muted); font-size:13px}
+  .big{
+    font-size:34px; font-weight:800; margin-top:8px; letter-spacing:.2px;
+  }
+  .badge{
+    display:inline-flex; align-items:center; gap:8px;
+    padding:8px 10px;
+    border-radius:999px;
+    border:1px solid var(--border);
+    background: rgba(255,255,255,.55);
+    font-weight:800;
+    margin-top:10px;
+    width:fit-content;
+  }
+  .dot{width:10px; height:10px; border-radius:99px}
+  .low .dot{background:var(--success)}
+  .medium .dot{background:var(--warn)}
+  .high .dot{background:var(--danger)}
+
+  .row{
+    display:grid;
+    grid-template-columns: 2fr 1fr;
+    gap:14px;
+    margin-top:14px;
+  }
+
+  .panel{padding:16px}
+  .panel h3{
+    margin:0 0 12px;
+    font-size:14px;
+    letter-spacing:.2px;
+    color: var(--muted);
+    font-weight:800;
+    text-transform: uppercase;
+  }
+
+  .explain{
+    margin-top:12px;
+    padding:12px 12px;
+    border-radius:14px;
+    border:1px solid var(--border);
+    background: rgba(255,255,255,.55);
+    color: var(--text);
+    line-height:1.45;
+  }
+  .explain b{color:var(--primary)}
+
+  .alerts{
+    margin-top:12px;
+    padding:12px;
+    border-radius:14px;
+    border:1px solid var(--border);
+    background: rgba(255,255,255,.55);
+  }
+  .alerts ul{margin:0; padding-left:18px}
+  .alerts li{margin:6px 0; font-weight:650}
+
+  .sev-low{color:var(--success)}
+  .sev-med{color:var(--warn)}
+  .sev-high{color:var(--danger)}
+
+  .tableWrap{margin-top:14px}
+  table{
+    width:100%;
+    border-collapse: collapse;
+    overflow:hidden;
+    border-radius: 14px;
+  }
+  thead th{
+    text-align:left;
+    font-size:12px;
+    letter-spacing:.3px;
+    color: var(--muted);
+    padding:12px;
+    background: rgba(241,245,249,.70);
+    border-bottom:1px solid rgba(148,163,184,.25);
+  }
+  tbody td{
+    padding:12px;
+    border-bottom:1px solid rgba(148,163,184,.18);
+    vertical-align:top;
+    font-size:13px;
+  }
+  tbody tr:hover{background: rgba(37,99,235,.05)}
+  .muted{color:var(--muted)}
+  .small{font-size:12px}
+
+  @media (max-width: 980px){
+    .grid3{grid-template-columns:1fr}
+    .row{grid-template-columns:1fr}
+  }
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="title">
+      <h1>Mini SIEM Dashboard</h1>
+      <div class="sub">Linux Authentication & Privilege Monitoring • Light Mode Glass UI</div>
+    </div>
+
+    <div class="controls">
+      <div class="pill">
+        Status: <b id="statusText">Ready</b>
+      </div>
+      <div class="pill">
+        Last Scan: <b id="lastScanTop">—</b>
+      </div>
+      <button class="btn" onclick="loadReport(true)">Refresh</button>
+    </div>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="grid3">
+    <div class="glass card">
+      <div class="label">Failed Authentication Attempts</div>
+      <div class="big" id="failed">—</div>
+      <div class="muted small">Indicator of brute-force / wrong credentials</div>
+    </div>
+
+    <div class="glass card">
+      <div class="label">Sudo Commands Executed</div>
+      <div class="big" id="sudo">—</div>
+      <div class="muted small">Indicator of privilege usage / admin activity</div>
+    </div>
+
+    <div class="glass card">
+      <div class="label">Risk Severity</div>
+      <div class="big" id="severityText">—</div>
+      <div class="badge" id="severityBadge">
+        <span class="dot" id="sevDot"></span>
+        <span id="severityLabel">—</span>
+      </div>
+      <div class="muted small" id="severityHint">—</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <!-- LEFT: CHARTS + EXPLANATION -->
+    <div class="glass panel">
+      <h3>Analytics</h3>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
+        <div class="glass" style="padding:12px;">
+          <div class="muted small" style="font-weight:800; letter-spacing:.2px; margin-bottom:8px;">Event Counts</div>
+          <canvas id="barChart" height="140"></canvas>
+        </div>
+
+        <div class="glass" style="padding:12px;">
+          <div class="muted small" style="font-weight:800; letter-spacing:.2px; margin-bottom:8px;">Severity</div>
+          <canvas id="donutChart" height="140"></canvas>
+        </div>
+      </div>
+
+      <div class="glass" style="padding:12px; margin-top:14px;">
+        <div class="muted small" style="font-weight:800; letter-spacing:.2px; margin-bottom:8px;">Live Trend (auto-refresh history)</div>
+        <canvas id="trendChart" height="110"></canvas>
+        <div class="muted small" style="margin-top:8px;">Tip: auto-refresh চললে এই chart নিজে নিজে history তৈরি করে।</div>
+      </div>
+
+      <div class="explain" id="explainBox">
+        <b>Explanation:</b> —
+      </div>
+
+      <div class="alerts" id="alertBox">
+        <b>Active Alerts:</b>
+        <ul id="alertList"></ul>
+      </div>
+    </div>
+
+    <!-- RIGHT: SUMMARY TABLE -->
+    <div class="glass panel">
+      <h3>Summary</h3>
+      <div class="tableWrap">
+        <table>
+          <thead>
+            <tr><th>Metric</th><th>Value</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Failed Authentication Attempts</td><td id="t_failed">—</td></tr>
+            <tr><td>Sudo Commands Executed</td><td id="t_sudo">—</td></tr>
+            <tr><td>Risk Severity Level</td><td id="t_severity">—</td></tr>
+            <tr><td>Last Scan Time</td><td id="t_time">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="muted small" style="margin-top:12px;">
+        Data source: systemd journal logs → parsed by <b>siem_engine.py</b> → exported to <b>siem_report.txt</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECENT EVENTS -->
+  <div class="glass panel" style="margin-top:14px;">
+    <h3>Recent Security Events (Readable)</h3>
+    <div class="tableWrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:110px;">Time</th>
+            <th style="width:120px;">User</th>
+            <th style="width:140px;">Event Type</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="recentEvents"></tbody>
+      </table>
+    </div>
+    <div class="muted small" style="margin-top:10px;">
+      Showing last 5 security-relevant events from your report.
+    </div>
+  </div>
+
+  <div class="muted small" style="text-align:center; margin-top:18px;">
+    Mini SIEM • Light Mode Glassmorphism UI • Auto-refresh every 30s
+  </div>
+
+</div>
+
+<script>
+  // Charts
+  let barChart = null;
+  let donutChart = null;
+  let trendChart = null;
+
+  // Trend history (last 8 refresh points)
+  const trendLabels = [];
+  const trendFailed = [];
+  const trendSudo = [];
+  const TREND_MAX = 8;
+
+  function setStatus(text){
+    document.getElementById("statusText").textContent = text;
+  }
+
+  function severityClass(sev){
+    const s = sev.toLowerCase();
+    if (s === "low") return {cls:"sev-low", hint:"Low risk — no suspicious auth activity.", dot:"low"};
+    if (s === "medium") return {cls:"sev-med", hint:"Moderate risk — monitor recommended.", dot:"medium"};
+    return {cls:"sev-high", hint:"High risk — possible intrusion pattern.", dot:"high"};
+  }
+
+  function safeMatch(data, regex, fallback="—"){
+    const m = data.match(regex);
+    return m ? m[1] : fallback;
+  }
+
+  function buildCharts(failed, sudo, sev){
+    // Bar
+    const ctxBar = document.getElementById("barChart");
+    if (barChart) barChart.destroy();
+    barChart = new Chart(ctxBar, {
+      type: "bar",
+      data: {
+        labels: ["Failed Auth", "Sudo Commands"],
+        datasets: [{
+          data: [failed, sudo],
+          backgroundColor: ["rgba(239,68,68,.75)", "rgba(37,99,235,.75)"],
+          borderColor: ["rgba(239,68,68,1)", "rgba(37,99,235,1)"],
+          borderWidth: 1
+        }]
+      },
+      options: {
+        plugins:{ legend:{display:false}},
+        scales:{ y:{ beginAtZero:true } }
+      }
+    });
+
+    // Donut severity (single state)
+    const ctxDonut = document.getElementById("donutChart");
+    if (donutChart) donutChart.destroy();
+
+    const sevLower = sev.toLowerCase();
+    const low = sevLower === "low" ? 1 : 0;
+    const med = sevLower === "medium" ? 1 : 0;
+    const high = sevLower === "high" ? 1 : 0;
+
+    donutChart = new Chart(ctxDonut, {
+      type: "doughnut",
+      data: {
+        labels: ["LOW","MEDIUM","HIGH"],
+        datasets: [{
+          data: [low, med, high],
+          backgroundColor: ["rgba(34,197,94,.75)","rgba(245,158,11,.75)","rgba(239,68,68,.75)"],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        plugins:{ legend:{ position:"bottom"} },
+        cutout: "65%"
+      }
+    });
+  }
+
+  function updateTrend(failed, sudo){
+    const now = new Date();
+    const label = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+
+    trendLabels.push(label);
+    trendFailed.push(failed);
+    trendSudo.push(sudo);
+
+    while (trendLabels.length > TREND_MAX){
+      trendLabels.shift(); trendFailed.shift(); trendSudo.shift();
+    }
+
+    const ctx = document.getElementById("trendChart");
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: trendLabels,
+        datasets: [
+          { label:"Failed Auth", data: trendFailed, borderColor:"rgba(239,68,68,1)", backgroundColor:"rgba(239,68,68,.15)", tension:.35, fill:true },
+          { label:"Sudo", data: trendSudo, borderColor:"rgba(37,99,235,1)", backgroundColor:"rgba(37,99,235,.12)", tension:.35, fill:true }
+        ]
+      },
+      options: {
+        plugins:{ legend:{ position:"bottom" } },
+        scales:{ y:{ beginAtZero:true } }
+      }
+    });
+  }
+
+  function parseAlerts(alertBlock){
+    const list = document.getElementById("alertList");
+    list.innerHTML = "";
+
+    const lines = alertBlock.split("\n").map(x => x.trim()).filter(x => x.startsWith("-"));
+    if (!lines.length){
+      const li = document.createElement("li");
+      li.textContent = "No alerts found.";
+      li.className = "sev-low";
+      list.appendChild(li);
+      return;
+    }
+
+    lines.forEach(line => {
+      const msg = line.replace("-","").trim();
+      const li = document.createElement("li");
+      li.textContent = msg;
+
+      if (msg.toLowerCase().includes("brute")) li.className = "sev-high";
+      else if (msg.toLowerCase().includes("sudo")) li.className = "sev-med";
+      else li.className = "sev-low";
+
+      list.appendChild(li);
+    });
+  }
+
+  function parseRecentEvents(eventsBlock){
+    const tbody = document.getElementById("recentEvents");
+    tbody.innerHTML = "";
+
+    const rows = eventsBlock.split("\n").map(x=>x.trim()).filter(x=>x.startsWith("-"));
+    if (!rows.length){
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">No events found.</td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+
+    rows.forEach(r=>{
+      const raw = r.replace("-","").trim();
+
+      // time: first 15 chars like "Jan 21 02:04:21"
+      const time = raw.substring(0, 15);
+
+      // user=xxx
+      const user = (raw.match(/user=([a-zA-Z0-9_-]+)/) || [null,"kali"])[1];
+
+      let type = "System Event";
+      let details = "System activity logged";
+
+      if (raw.includes("authentication failure")) {
+        type = "Auth Failure";
+        details = "Incorrect authentication attempt";
+      } else if (raw.includes("COMMAND=")) {
+        type = "Sudo Command";
+        const cmd = raw.match(/COMMAND=([^ ]+)/);
+        details = cmd ? cmd[1] : "sudo command executed";
+      } else if (raw.toLowerCase().includes("failed password")) {
+        type = "SSH Failed Login";
+        details = "Failed password attempt";
+      } else if (raw.toLowerCase().includes("accepted password")) {
+        type = "SSH Success Login";
+        details = "User successfully authenticated";
+      }
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="small">${time}</td>
+        <td>${user}</td>
+        <td>
+          <span class="${type.includes('Failure') ? 'sev-high' : (type.includes('Sudo') ? 'sev-med' : 'sev-low')}">
+            ${type}
+          </span>
+        </td>
+        <td>${details}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadReport(manual=false){
+    try{
+      setStatus(manual ? "Refreshing…" : "Syncing…");
+
+      const res = await fetch("../output/siem_report.txt", { cache:"no-store" });
+      const data = await res.text();
+
+      // Core fields
+      const failed = parseInt(safeMatch(data, /Failed Authentication Attempts:\s+(\d+)/, "0"), 10);
+      const sudo = parseInt(safeMatch(data, /Sudo Commands Executed:\s+(\d+)/, "0"), 10);
+      const severity = safeMatch(data, /Risk Severity Level:\s+(\w+)/, "LOW");
+      const explanation = safeMatch(data, /Severity Explanation:\s+(.*)/, "—");
+      const scanTime = safeMatch(data, /Last Scan Time:\s+(.*)/, "—");
+
+      // Summary UI
+      document.getElementById("failed").textContent = failed;
+      document.getElementById("sudo").textContent = sudo;
+      document.getElementById("severityText").textContent = severity;
+
+      document.getElementById("t_failed").textContent = failed;
+      document.getElementById("t_sudo").textContent = sudo;
+      document.getElementById("t_severity").textContent = severity;
+      document.getElementById("t_time").textContent = scanTime;
+
+      document.getElementById("lastScanTop").textContent = scanTime;
+
+      // Severity badge
+      const sevMeta = severityClass(severity);
+      const badge = document.getElementById("severityBadge");
+      badge.className = `badge ${sevMeta.dot}`;
+      document.getElementById("severityLabel").textContent = severity;
+      document.getElementById("severityHint").textContent = sevMeta.hint;
+
+      // Explanation
+      document.getElementById("explainBox").innerHTML = `<b>Explanation:</b> ${explanation}`;
+
+      // Alerts block: between "Active Alerts:" and "Recent Security Events:"
+      const afterAlerts = data.split("Active Alerts:")[1] || "";
+      const alertsBlock = afterAlerts.split("Recent Security Events:")[0] || "";
+      parseAlerts(alertsBlock);
+
+      // Events block: after "Recent Security Events:"
+      const eventsBlock = (data.split("Recent Security Events:")[1] || "");
+      parseRecentEvents(eventsBlock);
+
+      // Charts + trend
+      buildCharts(failed, sudo, severity);
+      updateTrend(failed, sudo);
+
+      setStatus("Live");
+    }catch(e){
+      setStatus("Error");
+      console.log(e);
+      alert("Could not load report. Make sure the Python server is running from ~/mini_siem (python3 -m http.server 8000).");
+    }
+  }
+
+  // initial load + auto refresh
+  loadReport(false);
+  setInterval(()=>loadReport(false), 30000);
+</script>
+</body>
+</html>
